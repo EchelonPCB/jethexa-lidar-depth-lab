@@ -1,0 +1,11 @@
+{
+  "_note": "Marked regions in the 640x480 camera picture, [x0, y0, x1, y1], one per tape mark (robot and object did not move during a mark). housing = the traffic light's lamp housing; stand = the cardboard box it sits on (the part the LiDAR's 20 cm slice hits). Drawn on picture 10 of each run; check them in results/fig_camera_grid.png (Figure 1 of the report).",
+  "0.914": {"housing": [290, 20, 355, 200], "stand": [240, 230, 400, 290]},
+  "1.219": {"housing": [305, 70, 355, 220], "stand": [270, 232, 400, 290]},
+  "1.524": {"housing": [310, 95, 350, 215], "stand": [300, 235, 395, 290]},
+  "1.829": {"housing": [322, 120, 352, 205], "stand": [315, 230, 400, 270]},
+  "2.438": {"housing": [322, 145, 343, 228], "stand": [305, 240, 365, 262]},
+  "3.048": {"housing": [325, 172, 340, 235], "stand": [318, 243, 358, 260]},
+  "3.658": {"housing": [332, 180, 344, 235], "stand": [333, 246, 362, 260]},
+  "4.267": {"housing": [341, 185, 351, 235], "stand": [343, 243, 372, 256]}
+}

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LiDAR vs Depth Dashboard</title>
+<style>
+:root { --bg:#f4f6f8; --card:#fff; --fg:#1b2330; --muted:#5d6778; --line:#d9dee6; --lidar:#e0701f; --depth:#2a6fb8; --ok:#2f8a55; --bad:#b8443a; --warn:#a87400; }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; padding:14px }
+h1 { font-size:20px; margin:0 0 2px } .sub { color:var(--muted); margin:0 0 12px; font-size:13px }
+.grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px }
+.card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px; min-width:0 }
+.card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:0 0 6px }
+.view { position:relative } .view img { width:100%; display:block; border-radius:4px; background:#ddd }
+#sel { position:absolute; border:2px dashed #ffd400; pointer-events:none; display:none }
+#rgbwrap { cursor:crosshair }
+.nums { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-top:12px }
+.num { font-size:32px; font-weight:700; font-variant-numeric:tabular-nums } .num small { font-size:15px; font-weight:400; color:var(--muted) }
+.l { color:var(--lidar) } .d { color:var(--depth) }
+.pill { display:inline-block; padding:3px 10px; border-radius:999px; font-weight:700; font-size:14px; border:1.5px solid currentColor }
+.row2 { display:grid; grid-template-columns:2fr 1fr; gap:12px; margin-top:12px }
+canvas { width:100%; height:200px; display:block }
+form { display:grid; grid-template-columns:1fr 1fr; gap:8px } form label { font-size:12px; color:var(--muted); display:flex; flex-direction:column; gap:2px }
+input { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:5px } .full { grid-column:1/-1 }
+button { font:inherit; font-weight:700; padding:9px; border-radius:6px; border:0; background:var(--fg); color:#fff; cursor:pointer } button:disabled { opacity:.5 }
+.msg { font-size:13px; margin-top:6px } .ages { font-size:12px; color:var(--muted); margin-top:6px }
+table { width:100%; border-collapse:collapse; font-size:12px; font-variant-numeric:tabular-nums } td,th { padding:3px 4px; border-bottom:1px solid var(--line); text-align:left }
+@media (max-width:900px) { .grid,.nums,.row2 { grid-template-columns:1fr } }
+</style></head><body>
+<h1>LiDAR vs depth camera</h1>
+<p class="sub">Drag a box around your object on the colour picture. Both sensors then measure that object. Nothing on this page moves the robot.</p>
+
+<div class="grid">
+  <div class="card"><h2>Colour camera (drag a box)</h2><div class="view" id="rgbwrap"><img id="rgb" src="/rgb.jpg" draggable="false" alt="colour camera"><div id="sel"></div></div></div>
+  <div class="card"><h2>Depth camera (white = no reading, black frame = search window)</h2><div class="view"><img id="depth" src="/depth.jpg" alt="depth camera"></div></div>
+  <div class="card"><h2>LiDAR from above (robot at bottom, blue lines = search window)</h2><div class="view"><img id="lidar" src="/lidar.jpg" alt="LiDAR from above"></div></div>
+</div>
+
+<div class="nums">
+  <div class="card"><h2>LiDAR</h2><div class="num l" id="nl">-</div></div>
+  <div class="card"><h2>Depth camera</h2><div class="num d" id="nd">-</div></div>
+  <div class="card"><h2>Depth minus LiDAR</h2><div class="num" id="ndiff">-</div><div id="nagree"></div></div>
+  <div class="card"><h2>Fused</h2><div class="num" id="nf">-</div><div class="ages" id="nb"></div></div>
+</div>
+
+<div class="row2">
+  <div class="card"><h2>Last 60 seconds (orange = LiDAR, blue = depth camera)</h2><canvas id="chart" width="900" height="200"></canvas><div class="ages" id="ages"></div></div>
+  <div class="card"><h2>Record this position</h2>
+    <form id="rec">
+      <label class="full">Label (e.g. 6ft_level)<input id="label" required></label>
+      <label>Tape distance (m)<input id="tape" type="number" step="0.001" min="0.1" required></label>
+      <label>or feet (fills metres)<input id="feet" type="number" step="0.01"></label>
+      <div class="full" id="imu" style="font-weight:600">IMU tilt: -</div>
+      <label>Typed pitch deg (+ nose up, only used if no IMU)<input id="pitch" type="number" step="0.1" value="0"></label>
+      <label>Typed roll deg (+ left up, only used if no IMU)<input id="roll" type="number" step="0.1" value="0"></label>
+      <label>Seconds<input id="secs" type="number" value="30" min="1" max="300"></label>
+      <label>Note<input id="note" placeholder="object, shim, lighting ..."></label>
+      <button class="full" id="go">Record</button>
+    </form>
+    <div class="msg" id="msg"></div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:12px"><h2>Recordings on the robot</h2><table id="runs"><thead><tr><th>Run</th><th>Tape m</th><th>Pitch</th><th>Roll</th><th>Sets</th></tr></thead><tbody></tbody></table></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = v => v == null ? "none" : v.toFixed(3) + " m";
+// refresh the three pictures one after another (never more than one request each at a time)
+function loop(id, url, ms) { const img = $(id); img.onload = img.onerror = () => setTimeout(() => img.src = url + "?t=" + Date.now(), ms); }
+loop("rgb", "/rgb.jpg", 250); loop("depth", "/depth.jpg", 300); loop("lidar", "/lidar.jpg", 300);
+
+// drag a box on the colour picture -> /box (colour-picture pixels, 640 x 480)
+let start = null; const wrap = $("rgbwrap"), sel = $("sel"), rgb = $("rgb");
+const toPix = e => { const r = rgb.getBoundingClientRect(); return [Math.round((e.clientX - r.left) * 640 / r.width), Math.round((e.clientY - r.top) * 480 / r.height), e.clientX - r.left, e.clientY - r.top]; };
+wrap.addEventListener("mousedown", e => { start = toPix(e); sel.style.display = "block"; Object.assign(sel.style, {left: start[2] + "px", top: start[3] + "px", width: 0, height: 0}); e.preventDefault(); });
+window.addEventListener("mousemove", e => { if (!start) return; const p = toPix(e);
+  Object.assign(sel.style, {left: Math.min(start[2], p[2]) + "px", top: Math.min(start[3], p[3]) + "px", width: Math.abs(p[2] - start[2]) + "px", height: Math.abs(p[3] - start[3]) + "px"}); });
+window.addEventListener("mouseup", async e => { if (!start) return; const p = toPix(e), s = start; start = null; sel.style.display = "none";
+  const r = await fetch("/box", {method: "POST", body: JSON.stringify({box: [s[0], s[1], p[0], p[1]]})}).then(r => r.json());
+  $("msg").textContent = r.error ? "Box not set: " + r.error : "Box set to " + r.box.join(", "); });
+
+$("feet").addEventListener("input", () => { const f = parseFloat($("feet").value); if (!isNaN(f)) $("tape").value = (f * 0.3048).toFixed(3); });
+$("rec").addEventListener("submit", async e => { e.preventDefault();
+  const body = {label: $("label").value, tape_m: parseFloat($("tape").value), pitch_deg: parseFloat($("pitch").value) || 0,
+                roll_deg: parseFloat($("roll").value) || 0, seconds: parseFloat($("secs").value) || 30, note: $("note").value};
+  const r = await fetch("/record", {method: "POST", body: JSON.stringify(body)}).then(r => r.json());
+  $("msg").textContent = r.error ? "Not recording: " + r.error : "Recording " + r.started.run + " ... stand still and keep out of view"; });
+
+function chart(hist) {
+  const c = $("chart"), g = c.getContext("2d"), W = c.width, H = c.height, pad = 34;
+  g.clearRect(0, 0, W, H);
+  const vals = hist.flatMap(h => [h[1], h[2]]).filter(v => v != null);
+  const hi = vals.length ? Math.max(...vals) * 1.1 + 0.1 : 3, lo = vals.length ? Math.max(0, Math.min(...vals) * 0.9 - 0.1) : 0;
+  const X = t => pad + (t + 60) / 60 * (W - pad - 6), Y = v => H - 18 - (v - lo) / (hi - lo) * (H - 28);
+  g.strokeStyle = "#e3e7ee"; g.fillStyle = "#5d6778"; g.font = "12px system-ui"; g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4; g.beginPath(); g.moveTo(pad, Y(v)); g.lineTo(W, Y(v)); g.stroke(); g.fillText(v.toFixed(2), 0, Y(v) + 4); }
+  g.fillText("-60 s", pad, H - 2); g.fillText("now", W - 26, H - 2);
+  [[1, "#e0701f"], [2, "#2a6fb8"]].forEach(([k, col]) => { g.fillStyle = col; hist.forEach(h => { if (h[k] != null) g.fillRect(X(h[0]) - 1.5, Y(h[k]) - 1.5, 3, 3); }); });
+}
+
+async function status() {
+  try {
+    const s = await fetch("/status.json").then(r => r.json()), r = s.read || {};
+    $("nl").innerHTML = r.lidar_m == null ? "none" : r.lidar_m.toFixed(3) + " <small>m</small>";
+    $("nd").innerHTML = r.depth_m == null ? "none" : r.depth_m.toFixed(3) + " <small>m</small>";
+    $("nf").innerHTML = r.fused_m == null ? "none" : r.fused_m.toFixed(3) + " <small>m</small>";
+    $("ndiff").innerHTML = r.diff_cm == null ? "-" : (r.diff_cm > 0 ? "+" : "") + r.diff_cm.toFixed(1) + " <small>cm</small>";
+    $("nagree").innerHTML = r.agree == null ? "<span class='pill' style='color:var(--warn)'>one sensor has no reading</span>"
+      : r.agree ? "<span class='pill' style='color:var(--ok)'>agree (within " + (s.agree_m * 100) + " cm)</span>" : "<span class='pill' style='color:var(--bad)'>disagree</span>";
+    $("nb").textContent = "object direction " + (r.bearing_deg ?? 0) + " deg (+ = left); depth window " + Math.round((r.depth_valid_frac || 0) * 100) + "% with readings";
+    const a = s.ages, st = k => a[k] == null ? k + ": NO DATA" : a[k] > 1 ? k + ": stale (" + a[k] + " s)" : k + ": ok";
+    $("ages").textContent = [st("lidar"), st("depth"), st("colour"), st("imu")].join("  |  ");
+    $("imu").textContent = s.imu ? "IMU tilt (measured, saved with every moment): pitch " + (s.imu[0] > 0 ? "+" : "") + s.imu[0].toFixed(1) + " deg (+ nose up), roll " + (s.imu[1] > 0 ? "+" : "") + s.imu[1].toFixed(1) + " deg (+ left up)" : "IMU tilt: no data (run 1_start_sensors.sh again); the typed values below will be used";
+    chart(s.hist);
+    $("go").disabled = !!s.rec;
+    if (s.rec) $("msg").textContent = "Recording " + s.rec.run + ": " + s.rec.saved + " sets saved, " + Math.max(0, Math.round(s.rec.end - s.now)) + " s left";
+    else if (s.last_run && s.last_run.done && !$("msg").dataset.shown?.includes(s.last_run.run)) { $("msg").textContent = "Saved " + s.last_run.run + " (" + s.last_run.saved + " sets)"; $("msg").dataset.shown = s.last_run.run; runs(); }
+  } catch (e) { $("ages").textContent = "dashboard not reachable: is 2_open_dashboard.sh still running?"; }
+  setTimeout(status, 300);
+}
+async function runs() {
+  const L = await fetch("/runs.json").then(r => r.json());
+  $("runs").querySelector("tbody").innerHTML = L.reverse().map(r => `<tr><td>${r.run}</td><td>${r.tape_m ?? ""}</td><td>${r.pitch_deg ?? ""}</td><td>${r.roll_deg ?? ""}</td><td>${r.sets ?? "…"}</td></tr>`).join("");
+}
+status(); runs();
+</script>
+</body></html>

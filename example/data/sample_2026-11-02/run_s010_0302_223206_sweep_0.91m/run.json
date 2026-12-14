@@ -1,0 +1,14 @@
+{
+ "label": "sweep_0.91m",
+ "tape_m": 0.914,
+ "lateral_m": 0.0,
+ "note": "3 ft lens to light, facing light",
+ "recorded_on": "2026-11-02",
+ "seconds": 30,
+ "sets_recorded": 100,
+ "sets_in_this_copy": 10,
+ "which_sets": "every 10th set (0, 10, 20, ...)",
+ "tape_rule": "floor point straight under the camera lens -> front face of the traffic-light housing",
+ "files": "scan_N.npy (2 x N: row 0 angle deg, 0 = straight ahead, + = left; row 1 range m, 0 = no echo) | depth_N.png (320 x 240, millimetres, 0 = no reading) | img_N.jpg (640 x 480 colour) | same N = same moment",
+ "folder_name": "run_sNNN_<robot clock MMDD_HHMMSS>_<label>; the robot's clock was wrong, so 0302 in the name is not the recording date"
+}

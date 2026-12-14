@@ -1,0 +1,202 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<title>LiDAR and Depth Camera Report</title>
+<style>
+@page { size: letter; margin: 1in; @bottom-center { content: counter(page); font-family: "Times New Roman", serif; font-size: 11pt; } }
+body { font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.6; color: #000; }
+h1 { font-size: 20pt; text-align: center; line-height: 1.3; margin: 0.6in 0 0.5in; }
+h2 { font-size: 13pt; text-decoration: underline; margin: 0 0 8pt; break-after: avoid; }
+h3 { font-size: 12pt; margin: 14pt 0 4pt; break-after: avoid; }
+p { margin: 0 0 8pt; text-indent: 0.4in; text-align: left; }
+p.noind { text-indent: 0; }
+ul, ol { margin: 0 0 8pt; padding-left: 0.4in; }
+.cover { text-align: center; page-break-after: always; }
+.cover p { text-indent: 0; text-align: center; margin: 0 0 4pt; }
+.cover .gap { height: 0.45in; }
+.ai { font-style: italic; font-size: 10pt; line-height: 1.4; margin-top: 2.2in !important; }
+.newpage { break-before: page; }
+table { border-collapse: collapse; width: 100%; font-size: 10pt; line-height: 1.3; margin: 4pt 0 12pt; break-inside: avoid; }
+th, td { border: 1px solid #000; padding: 3pt 5pt; vertical-align: top; }
+th { background: #e6e6e6; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+.cap { text-align: center; font-size: 10.5pt; line-height: 1.35; text-indent: 0; margin: 4pt 0 12pt; }
+.tcap { text-align: center; font-size: 10.5pt; text-indent: 0; margin: 10pt 0 2pt; }
+figure { margin: 6pt 0 4pt; text-align: center; break-inside: avoid; }
+figure img { max-width: 100%; }
+.eq { text-align: center; text-indent: 0; font-style: italic; }
+code { font-family: "Courier New", monospace; font-size: 10.5pt; }
+pre { font-family: "Courier New", monospace; font-size: 10pt; line-height: 1.35; border: 1px solid #999; padding: 6pt 8pt; margin: 4pt 0 10pt; white-space: pre-wrap; }
+</style></head><body>
+
+<div class="cover">
+  <h1>Measuring Distance Two Ways:<br>LiDAR and Depth Camera on the Hiwonder JetHexa Robot</h1>
+  <p>Prepared by:</p><p>Bartek Broclawik, Seth Guzman, Jacob Schatteman</p>
+  <div class="gap"></div>
+  <p>Data recorded: 11/02/26</p><p>Revised for publication: 12/14/26</p>
+  <p class="ai">AI use: this project was carried out with assistance from an AI model (Anthropic Claude Opus 5.5, Claude desktop application). The analysis scripts were written with the AI and run on the recorded data; every number in this report comes from those scripts. See Appendix B.</p>
+</div>
+
+<h2>Objectives:</h2>
+<p>A robot needs to know how far away things are. Our robot, the Hiwonder JetHexa (a six-legged walking robot), has two sensors that can measure distance: a spinning laser scanner called a LiDAR and a depth camera. The objective of this project is to point both sensors at the same object, at distances measured with a tape measure, and find out where the two sensors agree, where they disagree, and why. We also show how the two readings can be combined ("fused") into one answer. The project uses data recorded on 11/02/26 with the robot standing still on the floor and the object (a traffic light standing on a cardboard box) placed at eight distances from 3 ft to 14 ft. The scripts that turn the recordings into tables and figures are part of this project and can be run by anyone with the data.</p>
+
+<h2 style="margin-top:18pt">Introduction:</h2>
+<h3>How the LiDAR measures distance</h3>
+<p>The LiDAR (a YDLIDAR G4 on our robot) spins in a circle while sending out a laser beam. Beside the laser, a short fixed distance away (the <i>baseline</i>), sits a small light sensor behind a lens. Where the laser spot on an object lands on that sensor depends on how far away the object is: a near object puts the spot far from the centre of the sensor, a far object puts it close to the centre. From that position and the baseline the LiDAR works out the distance by <b>triangulation</b>, the measuring principle its maker gives for the G4 [4]:</p>
+<p class="eq">distance ≈ (focal length × baseline) / (position of the spot on the sensor)</p>
+<p>Far away, the spot moves only a little for a large change in distance, so the reading becomes less precise with distance.</p>
+<p>The LiDAR on our robot spins about 12 times per second and gives 756 distance readings per turn, all the way around the robot. The important limit is that all of these readings lie in <b>one flat slice</b>, at the height of the LiDAR. Anything above or below that slice is invisible to it.</p>
+<h3>How the depth camera measures distance</h3>
+<p>The depth camera produces a picture in which every pixel holds a distance instead of a colour. It shines an invisible (infrared) pattern onto the scene and works out the distance from how the pattern looks from a second, slightly offset viewpoint: the same triangulation idea as the LiDAR, done for every pixel. Things far away shift the pattern less than things close by, so far distances are harder to measure. Our recordings store the depth picture at 320 × 240 pixels, with each pixel in millimetres and 0 meaning "no reading". The depth picture is lined up with the robot's colour camera, so a spot in the colour picture can be looked up in the depth picture.</p>
+<h3>Why compare them?</h3>
+<p>The two sensors see the world differently. The LiDAR sees all around the robot but only in one thin slice. The depth camera sees a whole area in front of the robot (above and below the slice) but only in front. If both sensors give the same answer for the same object, we can trust it more. If they give different answers, the difference tells us something about the sensors or about the object.</p>
+
+<h2 style="margin-top:18pt">Methods:</h2>
+<p>The robot did not walk during this experiment. It stood on the floor on a straight practice track, facing the object. The object was a traffic-light housing standing on a cardboard box. For each distance, the robot was set down at a tape mark and recorded for 30 seconds. Table 1 lists the equipment and software, Table 2 the measured set-up.</p>
+<p class="tcap"><b>Table 1.</b> Equipment and software.</p>
+<table>
+<tr><th>Item</th><th>Version / model</th><th>Used for</th></tr>
+<tr><td>Robot</td><td>Hiwonder JetHexa (NVIDIA Jetson Nano, Ubuntu 18.04, ROS Melodic)</td><td>Carries both sensors; records the data</td></tr>
+<tr><td>LiDAR</td><td>YDLIDAR G4</td><td>Distance in one flat slice, 12 turns per second, 756 readings per turn</td></tr>
+<tr><td>Depth + colour camera</td><td>reported by the robot as "DABAI"</td><td>Depth picture (stored at 320 × 240) and colour picture (640 × 480)</td></tr>
+<tr><td>Recorder</td><td>Our own program on the robot (recorder version 8)</td><td>Saves a colour picture, the matching LiDAR scan and depth picture together, about 100 sets per 30 s</td></tr>
+<tr><td>Python (on a laptop)</td><td>Python 3.15, NumPy 2.5.5, Matplotlib 3.11.2, Pillow 13.0.0</td><td>Analysis scripts, tables and all figures</td></tr>
+<tr><td>Tape measure</td><td>—</td><td>True distance</td></tr>
+</table>
+<p class="tcap"><b>Table 2.</b> Set-up measurements (measured by hand on 11/02/26).</p>
+<table>
+<tr><th>Quantity</th><th>Value</th></tr>
+<tr><td>Height of the camera lens above the floor</td><td>about 19.4 cm (7 5/8 in)</td></tr>
+<tr><td>Height of the LiDAR above the floor</td><td>about 20.3 cm (8 in)</td></tr>
+<tr><td>Distance between the LiDAR and the depth camera</td><td>about 6.2 to 6.4 cm (measured by hand after the test)</td></tr>
+<tr><td>Cardboard box (stand) height</td><td>21.6 cm (8.5 in)</td></tr>
+<tr><td>Traffic-light housing</td><td>45.7 cm tall × 17.8 cm wide (18 × 7 in), sitting on the box: 21.6 to 67.3 cm above the floor</td></tr>
+<tr><td>How the tape distance was measured</td><td>From the floor point straight under the camera lens to the front face of the traffic-light housing</td></tr>
+<tr><td>Tape marks</td><td>3, 4, 5, 6, 8, 10, 12, 14 ft (0.91 to 4.27 m)</td></tr>
+<tr><td>Recording at each mark</td><td>30 s, about 100 sets (colour picture + LiDAR scan + depth picture); 99 at 6 ft</td></tr>
+</table>
+<p>Table 2 has an important consequence. The LiDAR slice (20.3 cm high) is <b>below</b> the bottom of the housing (21.6 cm), so the LiDAR does not see the traffic light itself: it sees the cardboard box under it. The depth camera sees both. Figure 1 shows the scene from the robot's colour camera at every mark.</p>
+<figure><img src="../results/fig_camera_grid.png"><p class="cap"><b>Figure 1.</b> The robot's colour camera at each tape mark (one picture from each recording). The yellow box marks the traffic-light housing; it was drawn once per mark by looking at the picture (Appendix B), since neither the robot nor the object moved during a recording. The cardboard box under the light is the part the LiDAR hits.</p></figure>
+
+<h3>How each distance was worked out</h3>
+<p class="noind"><b>LiDAR.</b> The object was straight ahead of the robot, so the script looks at the LiDAR readings within ±5° of straight ahead. It sorts them and takes the nearest group of at least 3 readings that lie within 15 cm of each other; the reading is the middle value (median) of that group. Requiring a group, not a single reading, ignores stray single echoes.</p>
+<p class="noind"><b>Depth camera.</b> The script takes the marked housing box, halves it (the depth picture is half the size of the colour picture) and widens it by 20 pixels left and right and 10 pixels up and down, because the depth and colour pictures do not line up perfectly (see Results). Inside that window it looks for the nearest group of at least 20 pixels within 15 cm of each other and takes their median. Blank pixels (0) and anything closer than 0.3 m or farther than 8 m are ignored.</p>
+<p class="noind"><b>Agree or disagree.</b> For each recorded set the two readings are said to <b>agree</b> if they are within 10 cm of each other.</p>
+<p class="noind"><b>Fusing.</b> If the two readings agree, the fused reading is their average. If they disagree, the fused reading is the <b>nearer</b> of the two, because for a robot it is safer to assume an obstacle is closer than it is. If only one sensor has a reading, that reading is used.</p>
+<p>Each row of the results is the median over the whole 30 s recording. The "wobble" is the standard deviation of the readings over the recording: it shows how steady a sensor is, not how correct it is.</p>
+
+<h2 style="margin-top:18pt">Results:</h2>
+<p>Table 3 lists the results for every mark. Figures 2 to 7 show the data behind it.</p>
+<p class="tcap"><b>Table 3.</b> Readings of both sensors at each tape mark (median of each 30 s recording). "Seen" = share of recorded sets in which the sensor returned a reading in its search area.</p>
+<table>
+<tr><th>Mark</th><th class="n">Tape (m)</th><th class="n">LiDAR seen</th><th class="n">LiDAR (m)</th><th class="n">LiDAR − tape</th><th class="n">Depth seen</th><th class="n">Depth (m)</th><th class="n">Depth − tape</th><th class="n">Agree (≤ 10 cm)</th><th class="n">Fused (m)</th></tr>
+<tr><td>3 ft</td><td class="n">0.914</td><td class="n">100%</td><td class="n">1.042</td><td class="n">+12.8 cm</td><td class="n">100%</td><td class="n">1.031</td><td class="n">+11.7 cm</td><td class="n">100%</td><td class="n">1.036</td></tr>
+<tr><td>4 ft</td><td class="n">1.219</td><td class="n">100%</td><td class="n">1.339</td><td class="n">+12.0 cm</td><td class="n">100%</td><td class="n">1.326</td><td class="n">+10.7 cm</td><td class="n">100%</td><td class="n">1.333</td></tr>
+<tr><td>5 ft</td><td class="n">1.524</td><td class="n">100%</td><td class="n">1.643</td><td class="n">+11.9 cm</td><td class="n">100%</td><td class="n">1.666</td><td class="n">+14.2 cm</td><td class="n">100%</td><td class="n">1.655</td></tr>
+<tr><td>6 ft</td><td class="n">1.829</td><td class="n">100%</td><td class="n">1.945</td><td class="n">+11.6 cm</td><td class="n">100%</td><td class="n">1.969</td><td class="n">+14.0 cm</td><td class="n">100%</td><td class="n">1.957</td></tr>
+<tr><td>8 ft</td><td class="n">2.438</td><td class="n">100%</td><td class="n">2.625</td><td class="n">+18.7 cm</td><td class="n">100%</td><td class="n">2.532</td><td class="n">+9.4 cm</td><td class="n">93%</td><td class="n">2.580</td></tr>
+<tr><td>10 ft</td><td class="n">3.048</td><td class="n">100%</td><td class="n">3.264</td><td class="n">+21.6 cm</td><td class="n">95%*</td><td class="n">7.800*</td><td class="n">wall*</td><td class="n">23%</td><td class="n">3.263</td></tr>
+<tr><td>12 ft</td><td class="n">3.658</td><td class="n">100%</td><td class="n">3.873</td><td class="n">+21.5 cm</td><td class="n">0%</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">3.873</td></tr>
+<tr><td>14 ft</td><td class="n">4.267</td><td class="n">100%</td><td class="n">4.478</td><td class="n">+21.1 cm</td><td class="n">1%*</td><td class="n">7.222*</td><td class="n">wall*</td><td class="n">0%</td><td class="n">4.478</td></tr>
+</table>
+<p>Appendix C shows the full-size colour and depth pictures from every mark, with both readings.</p>
+<p class="noind" style="font-size:10.5pt;line-height:1.35">* At 10 ft the depth window mostly contained only the wall behind the light, so the median (7.80 m) is the wall, not the object; in 23% of the sets the depth camera did see the object, and those sets agree with the LiDAR. At 14 ft a single set returned the wall (7.22 m).</p>
+<p>Steadiness: over each 30 s recording the LiDAR wobbled by 0.1 to 1.1 cm. The depth camera wobbled by 0.0 to 0.9 cm from 3 to 6 ft and by 3.9 cm at 8 ft.</p>
+
+<figure><img src="../results/fig_reading_vs_tape.png" style="width:78%"><p class="cap"><b>Figure 2.</b> Each sensor's reading against the tape distance. On the dashed line the reading would equal the tape. The depth points at 10 ft and 14 ft are the wall behind the light (see Table 3).</p></figure>
+<figure><img src="../results/fig_difference.png" style="width:78%"><p class="cap"><b>Figure 3.</b> Reading minus tape, in centimetres. Both sensors read about 11 to 14 cm more than the tape from 3 to 6 ft. From 8 ft on the LiDAR difference grows to about 19 to 22 cm.</p></figure>
+
+<h3>What the depth camera sees</h3>
+<figure><img src="../results/fig_depth_grid.png"><p class="cap"><b>Figure 4.</b> Depth pictures recorded at the same moment as Figure 1 (colour = distance, white = no reading). The black frame is the search window. Up to 8 ft the housing and the box under it appear clearly. At 10 ft and beyond the area where the light stands has no reading at all, and the only readings near it are the far wall (dark red, about 6 to 8 m).</p></figure>
+<figure><img src="../results/fig_depth_hist.png"><p class="cap"><b>Figure 5.</b> The distances of all depth pixels in the search window. At 6 ft there are two groups: the object near the tape distance and the wall at about 7 m. At 10 ft 2066 of 2448 pixels are blank and the rest are the wall: the object is missing. The wall readings fall on a few separate values (for example about 6.7, 7.2 and 7.8 m), which shows the depth camera's steps get coarse far away.</p></figure>
+
+<h3>What the LiDAR sees</h3>
+<figure><img src="../results/fig_lidar_topdown.png" style="width:92%"><p class="cap"><b>Figure 6.</b> One LiDAR scan at 6 ft and at 10 ft, seen from above (robot at the bottom, facing up). The orange wedge is the ±5° search window; the dot is the reading. The other points are things beside the track, all outside the window. The object shows up as a short line of points straight ahead at both distances.</p></figure>
+
+<h3>Set by set</h3>
+<figure><img src="../results/fig_per_picture.png"><p class="cap"><b>Figure 7.</b> Every recorded set at 8 ft and 10 ft. At 8 ft the two sensors lie on top of each other the whole time. At 10 ft the LiDAR is steady while the depth camera jumps between the object (near 3.2 m) and the wall (6 to 8 m).</p></figure>
+
+<p>One more observation: the depth picture is not exactly lined up with the colour picture. The object found in the depth picture was 2 to 15 colour-picture pixels to the left of where it is in the colour picture (3 to 10 ft; column <code>depth_vs_colour_shift_px</code> in <code>results/summary.csv</code>). The drawn boxes are only accurate to a few pixels, so this number is rough, but the shift is visible by eye in Figure 4. This is why the search window is wider than the box.</p>
+
+<h2 style="margin-top:18pt">Discussion:</h2>
+<h3>Where the sensors agree</h3>
+<p>From 3 to 6 ft the LiDAR and the depth camera differ by 2.4 cm or less (median of each recording) and are within 10 cm of each other in every recorded set (Table 3). Both are also very steady (wobble 1 cm or less). This is the strongest result of the experiment: two different sensors, one sweeping a single laser beam around the robot and one measuring a whole picture at once, give the same distance for the same object.</p>
+<h3>Both read about 12 cm more than the tape</h3>
+<p>From 3 to 6 ft <b>both</b> sensors read 10.7 to 14.2 cm more than the tape. Because two independent sensors make the same "mistake", the cause is most likely in what we compared them to, not in the sensors. Possible reasons, which this data cannot tell apart:</p>
+<ul>
+<li>The tape was measured from the floor point under the camera lens. Each sensor measures from its own internal reference point, which may be behind the lens or behind the front of the LiDAR's housing.</li>
+<li>The LiDAR and the depth camera are only about 6.2 to 6.4 cm apart (Table 2). That gap is about half of the 11 to 14 cm difference, so the sensors being in different places cannot explain all of it on its own. Which direction that gap runs (front to back, or up and down) was not recorded, so its effect on each reading is not known yet.</li>
+<li>The tape was measured to the front face of the housing. The LiDAR hits the cardboard box, whose front may not be in line with the housing's front face.</li>
+</ul>
+<p>A difference that stays the same at every distance is called an <b>offset</b> (or bias). It is easy to remove: measure it once and subtract it. To find out where it comes from, the next experiment should measure the positions of the sensors on the robot directly and use a flat target whose face is the only surface both sensors can see.</p>
+<h3>Where the sensors disagree</h3>
+<p><b>8 ft: small disagreement.</b> The depth camera reads 9.4 cm over the tape, the LiDAR 18.7 cm over. They still agree within 10 cm in 93% of the sets. The LiDAR's difference grows from about 12 cm to about 19 to 22 cm between 6 ft and 10 ft and then stays flat. We did not find the reason in this data. One idea: the LiDAR slice is only 1.3 cm below the top of the cardboard box, so a very small tilt of the robot would move the slice off the box and onto something behind it at longer distances. This idea is untested.</p>
+<p><b>10 ft and beyond: the depth camera loses the object.</b> Figures 4, 5 and 7 show that from 10 ft the depth camera returns no reading on the thin traffic light in most sets, and none at all at 12 and 14 ft. A simple program that takes "the nearest thing in the window" then reports the wall behind the object, 4 to 5 m too far. The LiDAR still sees the object (the box under it) at every distance, out to 14 ft.</p>
+<p><b>Height.</b> The LiDAR only sees what crosses its 20.3 cm slice. In this set-up the LiDAR saw the cardboard box, not the light. An object entirely above or below the slice would be invisible to the LiDAR but visible to the depth camera.</p>
+<h3>What fusion gives</h3>
+<p>The fused reading in Table 3 always ended on the object, never on the wall: at 10 ft and 14 ft, where the depth camera reported the wall, the "take the nearer one" rule chose the LiDAR. From 3 to 6 ft, where the sensors agree, the fused reading is their average. Fusion did not remove the 11 to 14 cm offset that both sensors share; only a calibration against a known distance can do that.</p>
+
+<h3>Sources of error</h3>
+<p class="tcap"><b>Table 4.</b> Sources of error.</p>
+<table>
+<tr><th>Source</th><th>Affects</th><th>Size (from this data where possible)</th></tr>
+<tr><td>Where the tape was measured from and to, compared with each sensor's own reference point</td><td>Both sensors, every distance</td><td>The common 10.7 to 14.2 cm difference at 3 to 6 ft is at most this large</td></tr>
+<tr><td>LiDAR sees the box under the light, not the light</td><td>LiDAR</td><td>Unknown; box and housing fronts were not measured separately</td></tr>
+<tr><td>Object boxes drawn on the pictures</td><td>Depth reading, colour/depth shift</td><td>A few pixels; the 20-pixel wider window covers it</td></tr>
+<tr><td>Colour and depth pictures not lined up</td><td>Depth reading</td><td>2 to 15 colour-picture pixels (rough)</td></tr>
+<tr><td>Depth camera's coarse steps far away</td><td>Depth reading</td><td>Wall values in steps of about 0.5 m at 6 to 8 m (Figure 5)</td></tr>
+<tr><td>Sensor wobble during a recording</td><td>Both</td><td>LiDAR 0.1 to 1.1 cm; depth 0 to 3.9 cm (3 to 8 ft)</td></tr>
+<tr><td>Tape measurement</td><td>Truth</td><td>Not recorded; one measurement per mark</td></tr>
+</table>
+<h3>Assumptions and limitations</h3>
+<ul>
+<li>The object was a thin traffic light on a cardboard box, not a single flat target. A large flat box would likely help the depth camera at long range; this has not been tested.</li>
+<li>The robot stood level. Tilting the robot up, down or sideways has not been tested yet and is the next experiment.</li>
+<li>Only one object position (straight ahead) was recorded; the off-centre marks of the original plan were not done.</li>
+<li>The ±5° LiDAR window assumes the object is straight ahead and that nothing else is in front of it (true in Figure 6).</li>
+<li>The object boxes were drawn on picture 10 of each recording and used for the whole recording, assuming nothing moved.</li>
+</ul>
+
+<h2 style="margin-top:18pt">Conclusion:</h2>
+<p>We compared the robot's LiDAR and depth camera on the same object at eight distances from 3 to 14 ft. From 3 to 6 ft the two sensors differ by 2.4 cm or less and are within 10 cm of each other in every recorded set and are steady to about 1 cm, even though one sweeps a single laser beam and the other measures a whole picture at once. Both read about 11 to 14 cm more than the tape, which points to a difference in where the distances are measured from rather than a sensor fault, and can be removed by calibration. At 8 ft they still agree in 93% of the sets. From 10 ft on, the depth camera loses the thin object and a simple program would report the wall behind it instead, while the LiDAR keeps seeing the object out to 14 ft. The LiDAR, however, sees only one flat slice 20.3 cm above the floor, and in this set-up it measured the box under the light, not the light. Fusing the two with the rule "average when they agree, otherwise take the nearer" gave a reading on the object at every distance. The next step is a test with a flat cardboard box and with the robot tilted, to see how much tilt the LiDAR slice can tolerate before it misses the object.</p>
+
+<h2 style="margin-top:18pt">References:</h2>
+<ol>
+<li>Range-sweep procedure and set-up measurements, project notes, 11/02/26 (the measurements are listed in Table 2).</li>
+<li>Recorded data, runs <code>run_s003</code> to <code>run_s010</code>: course repository <code>jethexa-lidar-depth-lab</code>, <code>example/data/</code> (every 10th set) and the full-data download (<code>example/get_full_data.sh</code>).</li>
+<li>Analysis scripts <code>fuse_compare.py</code> and <code>make_figures.py</code> and the object boxes <code>boxes.json</code> (course repository, <code>example/scripts/</code>); kit for recording new data (<code>lab/</code>).</li>
+<li>YDLIDAR, G4 Datasheet (measuring principle: triangulation; sample rate 9000 per second).</li>
+</ol>
+
+<h2>Appendix A: Running the scripts</h2>
+<p class="noind">This report, its data and its scripts are the worked example (folder <code>example/</code>) of the course repository <code>jethexa-lidar-depth-lab</code>. The repository carries every 10th recorded set (<code>data/sample_2026-11-02/</code>); the full recording (every scan, depth and colour picture, an 83 MB zip) is downloaded by <code>get_full_data.sh</code>. On any Mac or Linux computer with Python 3, from <code>example/</code>:</p>
+<pre>zsh get_full_data.sh   # once: download the full recording
+zsh run_example.sh     # tests + tables + figures in results/</pre>
+<p class="noind"><code>results/summary.csv</code> holds every number in Table 3; <code>results/results.csv</code> has one line per recorded set. The test <code>tests/test_example.py</code> re-runs the analysis on the full data and checks every number in Table 3, and checks the measuring steps on made-up edge cases (no echo, a single stray beam, a wall only, an object too small to count, a blank depth picture, readings closer than 0.3 m, one sensor missing). Without the full data the same scripts run on the sample; the LiDAR numbers are then within 1 cm of Table 3.</p>
+<h3>Recording a new test on the robot</h3>
+<p class="noind">The repository's <code>lab/</code> folder holds a kit for recording a new test, including tilted positions measured by the robot's IMU. Nothing in it moves the robot: its programs only listen to the sensors. Full steps are in <code>lab/README.md</code>.</p>
+<p class="tcap"><b>Table A1.</b> The recording kit (<code>lab/</code>).</p>
+<table>
+<tr><th>File</th><th>Runs on</th><th>What it does</th></tr>
+<tr><td><code>1_start_sensors.sh</code></td><td>laptop</td><td>Copies the robot programs to the robot, switches the LiDAR and the IMU on, checks that the sensors send data</td></tr>
+<tr><td><code>2_open_dashboard.sh</code></td><td>laptop</td><td>Starts the live dashboard on the robot (colour, depth, LiDAR, both readings, tilt) and opens it in the browser</td></tr>
+<tr><td><code>3_record.sh</code> or the Record button</td><td>laptop</td><td>Records one position: LiDAR scans, depth and colour pictures and readings, with the tape distance and the tilt</td></tr>
+<tr><td><code>4_collect_and_analyse.sh</code></td><td>laptop</td><td>Copies the recordings to the laptop and makes the tables and graphs</td></tr>
+<tr><td><code>5_stop.sh</code></td><td>laptop</td><td>Stops the dashboard and the LiDAR</td></tr>
+<tr><td><code>robot/measure.py</code></td><td>both</td><td>The measuring rules, shared by the dashboard and the analysis</td></tr>
+</table>
+<p class="noind">The kit uses the same LiDAR rule as this report. For the depth camera it takes the biggest surface inside exactly the drawn box, instead of the nearest surface in a widened window, so a neighbouring object at the edge of the box cannot take over the reading. The kit was run end to end on the robot on 12/07/26 (dashboard, recordings from the page and from the laptop, collection and analysis); those check recordings are not part of this report.</p>
+
+<h2>Appendix B: Use of AI</h2>
+<p>An AI assistant (Anthropic Claude Opus 5.5 in the Claude desktop application) was used to write the analysis scripts, make the figures and draft this report. The data were recorded on the robot by the project team on 11/02/26. The AI drew the object boxes in <code>boxes.json</code> by looking at the camera pictures; they are shown in Figure 1 so they can be checked. A first analysis by the AI used the object position logged by the robot's traffic-light finder; the figures showed that this position was often beside the light, on the wall, so the AI replaced it with boxes drawn on the pictures. That first version also wrongly moved the LiDAR reading by 13 cm before comparing, which made the sensors look as if they disagreed; this report compares the raw readings.</p>
+<p>Revision for publication (12/14/26): the description of how the LiDAR measures distance was corrected (triangulation, not the round-trip time of the light), the description of how the object boxes were drawn was made consistent with this appendix, and Appendix A and the references were updated to the course repository. No measured number changed.</p>
+<h2 style="margin-top:18pt;break-before:page">Appendix C: Pictures from every tape mark</h2>
+<p class="noind">One recorded set per mark (set number 10 of each recording). Left: the robot's colour camera. Right: its depth camera at the same moment. These are the raw recordings, not edited.</p>
+<figure><img src="../results/fig_pair_0.91m.png"><p class="cap"><b>Figure C1.</b> 3 ft: colour picture (yellow box = housing) and depth picture recorded at the same moment; the title gives both sensors' readings for this one set.</p></figure>
+<figure><img src="../results/fig_pair_1.22m.png"><p class="cap"><b>Figure C2.</b> 4 ft: colour picture (yellow box = housing) and depth picture recorded at the same moment; the title gives both sensors' readings for this one set.</p></figure>
+<figure><img src="../results/fig_pair_1.52m.png"><p class="cap"><b>Figure C3.</b> 5 ft: colour picture (yellow box = housing) and depth picture recorded at the same moment; the title gives both sensors' readings for this one set.</p></figure>
+<figure><img src="../results/fig_pair_1.83m.png"><p class="cap"><b>Figure C4.</b> 6 ft: colour picture (yellow box = housing) and depth picture recorded at the same moment; the title gives both sensors' readings for this one set.</p></figure>
+<figure><img src="../results/fig_pair_2.44m.png"><p class="cap"><b>Figure C5.</b> 8 ft: colour picture (yellow box = housing) and depth picture recorded at the same moment; the title gives both sensors' readings for this one set.</p></figure>
+<figure><img src="../results/fig_pair_3.05m.png"><p class="cap"><b>Figure C6.</b> 10 ft: colour picture (yellow box = housing) and depth picture recorded at the same moment; the title gives both sensors' readings for this one set.</p></figure>
+<figure><img src="../results/fig_pair_3.66m.png"><p class="cap"><b>Figure C7.</b> 12 ft: colour picture (yellow box = housing) and depth picture recorded at the same moment; the title gives both sensors' readings for this one set.</p></figure>
+<figure><img src="../results/fig_pair_4.27m.png"><p class="cap"><b>Figure C8.</b> 14 ft: colour picture (yellow box = housing) and depth picture recorded at the same moment; the title gives both sensors' readings for this one set.</p></figure>
+</body></html>
